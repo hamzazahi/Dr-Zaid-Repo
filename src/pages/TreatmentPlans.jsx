@@ -172,7 +172,14 @@ export default function TreatmentPlans() {
     e.preventDefault();
     if (!form.patientId) { setFormError('Please select a patient.'); return; }
     if (form.items.length === 0) { setFormError('Add at least one procedure item.'); return; }
-    if (form.items.some((it) => it.kind !== 'wait' && (!it.cost || Number(it.cost) < 0))) { setFormError('Each procedure needs a valid fee.'); return; }
+    // A fee of zero is legitimate - a free review visit, a courtesy check -
+    // and both the Implant and Ortho templates ship with one. Only a blank,
+    // non-numeric or negative fee is wrong.
+    if (form.items.some((it) => it.kind !== 'wait'
+      && (it.cost === '' || it.cost == null || Number.isNaN(Number(it.cost)) || Number(it.cost) < 0))) {
+      setFormError('Each procedure needs a valid fee (0 is allowed for a free visit).');
+      return;
+    }
     if (form.category === 'Ortho' && form.bandingDate && form.debondDate && form.debondDate < form.bandingDate) {
       setFormError('The expected debond date cannot be before the banding date.');
       return;
