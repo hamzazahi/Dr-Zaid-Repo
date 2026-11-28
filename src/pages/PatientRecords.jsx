@@ -24,12 +24,14 @@ import {
   People as PeopleIcon,
   MedicalServices as TreatIcon,
   AccountBalanceWallet as MoneyIcon,
+  RequestQuote as StatementIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useClinicData } from '../hooks/useClinicData';
 import { useNotification } from '../hooks/useNotification';
 import { formatCurrency, formatDate, calculateAge, patientRef } from '../utils/helpers';
 import { PATIENT_STATUSES } from '../utils/constants';
+import { writeStatement, statementFileName } from '../utils/statementPdf';
 import StatusBadge from '../components/common/StatusBadge';
 import { colors } from '../theme/theme';
 
@@ -47,12 +49,15 @@ const csvEscape = (v) => {
 };
 
 export default function PatientRecords() {
-  const { patients, treatments, invoices, payments, prescriptions, treatmentPlans, appointments, locations } = useClinicData();
+  const { patients, treatments, invoices, payments, prescriptions, treatmentPlans, appointments, locations, paymentSchedules } = useClinicData();
   const { notify } = useNotification();
   const navigate = useNavigate();
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  // Sending reminders usually means only the patients who still owe something.
+  const [owingOnly, setOwingOnly] = useState(false);
+  const [busy, setBusy] = useState('');
 
   // Everything each patient has, gathered once so the table and the PDF read
   // from exactly the same figures.
@@ -78,12 +83,13 @@ export default function PatientRecords() {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return records.filter((r) => {
+      if (owingOnly && r.outstanding <= 0) return false;
       if (statusFilter !== 'All' && r.patient.status !== statusFilter) return false;
       if (!q) return true;
       return [r.patient.name, r.patient.phone, r.patient.email, patientRef(r.patient.id)]
         .some((v) => (v || '').toLowerCase().includes(q));
     });
-  }, [records, query, statusFilter]);
+  }, [records, query, statusFilter, owingOnly]);
 
   const totals = useMemo(() => ({
     patients: visible.length,
@@ -226,6 +232,70 @@ export default function PatientRecords() {
     }
   };
 
+  // ── One patient's statement of account, to send them ──────────────────────
+  const downloadStatement = async (rec) => {
+    try {
+      const { jsPDF } = await import('jspdf');
+      const autoTable = (await import('jspdf-autotable')).default;
+      const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+      writeStatement(doc, autoTable, rec, clinic, paymentSchedules);
+      doc.save(statementFileName(rec.patient));
+      notify(`Statement downloaded for ${rec.patient.name}.`, 'success');
+    } catch (err) {
+      console.error('Statement PDF failed:', err);
+      notify('Could not generate the statement. Please try again.', 'error');
+    }
+  };
+
+  // ── Every patient in the list, one statement per page ─────────────────────
+  // One file, so it downloads reliably and prints or splits cleanly.
+  const downloadAllStatements = async () => {
+    if (visible.length === 0) return;
+    setBusy('combined');
+    try {
+      const { jsPDF } = await import('jspdf');
+      const autoTable = (await import('jspdf-autotable')).default;
+      const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+      visible.forEach((rec, idx) => {
+        if (idx > 0) doc.addPage();
+        writeStatement(doc, autoTable, rec, clinic, paymentSchedules);
+      });
+      doc.save(`statements_${visible.length}-patients_${new Date().toISOString().split('T')[0]}.pdf`);
+      notify(`${visible.length} statement${visible.length !== 1 ? 's' : ''} in one file, a page each.`, 'success');
+    } catch (err) {
+      console.error('Combined statements failed:', err);
+      notify('Could not generate the statements. Please try again.', 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  // ── Every patient as its OWN file, for sending individually ───────────────
+  // Browsers ask before saving several files at once, so the notice says so
+  // before the first one lands rather than leaving the doctor guessing.
+  const downloadSeparateStatements = async () => {
+    if (visible.length === 0) return;
+    setBusy('separate');
+    notify(`Preparing ${visible.length} separate files - your browser will ask to allow multiple downloads.`, 'info');
+    try {
+      const { jsPDF } = await import('jspdf');
+      const autoTable = (await import('jspdf-autotable')).default;
+      for (const rec of visible) {
+        const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+        writeStatement(doc, autoTable, rec, clinic, paymentSchedules);
+        doc.save(statementFileName(rec.patient));
+        // A short gap keeps the browser from dropping saves fired back to back.
+        await new Promise((resolve) => { setTimeout(resolve, 350); });
+      }
+      notify(`${visible.length} statement${visible.length !== 1 ? 's' : ''} saved as separate files.`, 'success');
+    } catch (err) {
+      console.error('Separate statements failed:', err);
+      notify('Could not finish the statements. Please try again.', 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+
   // ── The whole filtered list as one summary PDF ────────────────────────────
   const downloadListPdf = async () => {
     try {
@@ -323,13 +393,31 @@ export default function PatientRecords() {
             CSV
           </Button>
           <Button
-            variant="contained"
+            variant="outlined"
             startIcon={<PdfIcon sx={{ fontSize: 18 }} />}
             onClick={downloadListPdf}
-            disabled={visible.length === 0}
+            disabled={visible.length === 0 || Boolean(busy)}
             sx={{ borderRadius: '8px', fontWeight: 700, textTransform: 'none' }}
           >
-            Download list PDF
+            List PDF
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<StatementIcon sx={{ fontSize: 18 }} />}
+            onClick={downloadSeparateStatements}
+            disabled={visible.length === 0 || Boolean(busy)}
+            sx={{ borderRadius: '8px', fontWeight: 700, textTransform: 'none' }}
+          >
+            {busy === 'separate' ? 'Saving…' : 'Separate files'}
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<StatementIcon sx={{ fontSize: 18 }} />}
+            onClick={downloadAllStatements}
+            disabled={visible.length === 0 || Boolean(busy)}
+            sx={{ borderRadius: '8px', fontWeight: 700, textTransform: 'none' }}
+          >
+            {busy === 'combined' ? 'Building…' : `All statements (${visible.length})`}
           </Button>
         </Stack>
       </Box>
@@ -378,6 +466,19 @@ export default function PatientRecords() {
               <MenuItem value="All">All</MenuItem>
               {PATIENT_STATUSES.map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
             </TextField>
+            <Button
+              size="small"
+              onClick={() => setOwingOnly((v) => !v)}
+              sx={{
+                textTransform: 'none', fontWeight: 700, fontSize: '0.78rem', borderRadius: '8px', px: 1.75,
+                border: `1px solid ${owingOnly ? colors.error : colors.border}`,
+                bgcolor: owingOnly ? '#FEF2F2' : colors.surface,
+                color: owingOnly ? colors.error : colors.textSecondary,
+                '&:hover': { bgcolor: owingOnly ? '#FEF2F2' : colors.surfaceAlt },
+              }}
+            >
+              Owing only
+            </Button>
           </Stack>
         </Box>
         <Box sx={{ overflowX: 'auto' }}>
@@ -391,7 +492,7 @@ export default function PatientRecords() {
                 <TableCell>Last visit</TableCell>
                 <TableCell align="right">Billed</TableCell>
                 <TableCell align="right">Outstanding</TableCell>
-                <TableCell align="right">Record</TableCell>
+                <TableCell align="right">Download</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -449,14 +550,25 @@ export default function PatientRecords() {
                     </Typography>
                   </TableCell>
                   <TableCell align="right">
-                    <Button
-                      size="small"
-                      startIcon={<PdfIcon sx={{ fontSize: 16 }} />}
-                      onClick={() => downloadPatientPdf(r)}
-                      sx={{ textTransform: 'none', fontWeight: 700, fontSize: '0.75rem', whiteSpace: 'nowrap' }}
-                    >
-                      PDF
-                    </Button>
+                    <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                      <Button
+                        size="small"
+                        startIcon={<StatementIcon sx={{ fontSize: 16 }} />}
+                        onClick={() => downloadStatement(r)}
+                        sx={{ textTransform: 'none', fontWeight: 700, fontSize: '0.75rem', whiteSpace: 'nowrap' }}
+                      >
+                        Statement
+                      </Button>
+                      <Button
+                        size="small"
+                        color="inherit"
+                        startIcon={<PdfIcon sx={{ fontSize: 16 }} />}
+                        onClick={() => downloadPatientPdf(r)}
+                        sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.75rem', whiteSpace: 'nowrap', color: colors.textSecondary }}
+                      >
+                        Record
+                      </Button>
+                    </Stack>
                   </TableCell>
                 </TableRow>
               ))}
@@ -465,9 +577,13 @@ export default function PatientRecords() {
         </Box>
         {visible.length > 0 && (
           <Box sx={{ px: 2.5, py: 1.5, borderTop: `1px solid ${colors.border}`, bgcolor: colors.surfaceAlt, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-            <Chip label="PDF" size="small" sx={{ height: 20, fontSize: '0.65rem', fontWeight: 700 }} />
+            <Chip label="Statement" size="small" sx={{ height: 20, fontSize: '0.65rem', fontWeight: 700 }} />
             <Typography variant="caption" sx={{ color: colors.textSecondary }}>
-              A patient&apos;s PDF holds their details, treatment history, invoices, payments, plans and prescriptions - the full file.
+              Charges, payments, balance and any payment plan - the bill to send the patient.
+            </Typography>
+            <Chip label="Record" size="small" variant="outlined" sx={{ height: 20, fontSize: '0.65rem', fontWeight: 700 }} />
+            <Typography variant="caption" sx={{ color: colors.textSecondary }}>
+              The full clinical file, for the clinic.
             </Typography>
           </Box>
         )}
