@@ -42,6 +42,7 @@ const Marketing = lazy(() => import('../pages/Marketing'));
 const Assistant = lazy(() => import('../pages/Assistant'));
 const Imaging = lazy(() => import('../pages/Imaging'));
 const Orthodontics = lazy(() => import('../pages/Orthodontics'));
+const PatientRecords = lazy(() => import('../pages/PatientRecords'));
 const Referrals = lazy(() => import('../pages/Referrals'));
 
 // Page-shaped skeleton: mirrors the standard module layout (title, stat cards,
@@ -72,6 +73,7 @@ export default function AppRoutes() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/patients" element={<Patients />} />
         <Route path="/patients/:id" element={<PatientProfile />} />
+        <Route path="/patient-records" element={<PatientRecords />} />
         <Route path="/appointments" element={<Appointments />} />
         <Route path="/treatments" element={<Treatments />} />
         <Route path="/treatment-plans" element={<TreatmentPlans />} />
