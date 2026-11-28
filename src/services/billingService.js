@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 // triggers: this service ONLY inserts payments and reads invoices back.
 // paymentPercentage is derived here for the UI's progress bars.
 
-const INVOICE_JOIN = '*, patients(name)';
+const INVOICE_JOIN = '*, patients(name), staff(name)';
 const PAYMENT_JOIN = '*, patients(name), invoices(invoice_number)';
 
 const invoiceFromRow = (r) => {
@@ -16,6 +16,9 @@ const invoiceFromRow = (r) => {
     id: r.id,
     patientId: r.patient_id,
     patientName: r.patients?.name ?? 'Unknown Patient',
+    // Who did the work - so a collected payment can be credited to a dentist.
+    dentistId: r.dentist_id ?? null,
+    dentistName: r.staff?.name ?? '',
     invoiceNumber: r.invoice_number,
     date: r.date,
     dueDate: r.due_date,
@@ -70,7 +73,7 @@ export const billingService = {
     return invoiceFromRow(data);
   },
 
-  async createInvoice({ patientId, totalAmount, dueDays = 10, invoiceNumber }) {
+  async createInvoice({ patientId, totalAmount, dueDays = 10, invoiceNumber, dentistId }) {
     const due = new Date();
     due.setDate(due.getDate() + dueDays);
     const { data, error } = await supabase
@@ -80,6 +83,7 @@ export const billingService = {
         invoice_number: invoiceNumber || nextInvoiceNumber(),
         due_date: due.toISOString().split('T')[0],
         total_amount: Number(totalAmount) || 0,
+        dentist_id: dentistId || null,
       })
       .select(INVOICE_JOIN)
       .single();

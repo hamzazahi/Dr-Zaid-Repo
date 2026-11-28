@@ -25,6 +25,7 @@ from this repo **in order** (paste contents, Run):
 12. `supabase/migrations/0011_payment_schedules.sql` — installment payment plans (down payment + monthly installments)
 13. `supabase/migrations/0012_ortho_case_dates.sql` — banding / expected debond dates on an ortho plan
 14. `supabase/migrations/0013_plan_phases.sql` — phase-by-phase acceptance and billing of a treatment plan
+15. `supabase/migrations/0014_invoice_dentist.sql` — credit each invoice to the dentist who did the work
 
 (3 and 4 enable cross-device live sync; the app works without them, but two
 open front-desk screens won't update each other until they're run.
@@ -41,7 +42,10 @@ invoice, so paid, balance and status stay derived by the triggers.
 debond dates and the months of treatment, progress and adjustment-visit count
 all follow.
 14 lets a case be accepted a phase at a time, each phase raising its own
-invoice. A single-phase plan bills exactly as it always did.)
+invoice. A single-phase plan bills exactly as it always did.
+15 puts the dentist on the invoice, so Reports can split billed, collected and
+outstanding per doctor. It backfills existing invoices where the attribution is
+certain and leaves the rest "Unassigned" rather than guessing.)
 
 **Verify the state machine:** Table Editor → `invoices` — you should see
 INV-2026-001 `Partially Paid` (6000/12000), INV-2026-002 `Paid`,
