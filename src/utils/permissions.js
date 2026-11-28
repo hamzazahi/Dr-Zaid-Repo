@@ -8,6 +8,7 @@ export const ACCESS = {
   '/':                { doctor: 'full', receptionist: 'full' },
   '/assistant':       { doctor: 'full', receptionist: 'full' },
   '/patients':        { doctor: 'full', receptionist: 'full' },
+  '/patient-records': { doctor: 'full', receptionist: 'full' },
   '/appointments':    { doctor: 'full', receptionist: 'full' },
   '/recalls':         { doctor: 'full', receptionist: 'full' },
   '/online-booking':  { doctor: 'full', receptionist: 'full' },

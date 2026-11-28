@@ -15,6 +15,7 @@ import {
 import {
   Dashboard    as DashIcon,
   People       as PeopleIcon,
+  AssignmentInd as RecordsIcon,
   CalendarMonth as CalIcon,
   EventRepeat   as RecallIcon,
   EventAvailable as BookingIcon,
@@ -63,6 +64,7 @@ const SECTIONS = [
       { text: 'Dashboard',    path: '/',              icon: DashIcon    },
       { text: 'DentIQ Assistant', path: '/assistant', icon: AssistantIcon },
       { text: 'Patients',     path: '/patients',      icon: PeopleIcon  },
+      { text: 'Patient Records', path: '/patient-records', icon: RecordsIcon },
       { text: 'Appointments', path: '/appointments',  icon: CalIcon     },
       { text: 'Treatments',   path: '/treatments',    icon: TreatIcon   },
       { text: 'Billing',      path: '/billing',       icon: BillingIcon },

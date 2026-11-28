@@ -7,6 +7,7 @@ export const FOCUS_MODE = true;
 export const CORE_PATHS = new Set([
   '/',                 // Dashboard
   '/patients',         // Patients
+  '/patient-records',  // Patient Records (full file + PDF export)
   '/appointments',     // Appointments
   '/treatments',       // Treatments
   '/treatment-plans',  // Treatment Plans
