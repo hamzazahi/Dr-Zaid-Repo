@@ -219,6 +219,28 @@ export default function Reports() {
     return { revenue, billed, outstanding, paidInvoices, collectionRate, activePatients, pendingPatients, topProcedures };
   }, [filteredPayments, filteredInvoices, filteredTreatments, patients]);
 
+  // Revenue split by the dentist who did the work. Collected is what the
+  // patient has actually paid on that dentist's invoices, so the figures add up
+  // to the clinic's own collected total. Invoices raised before dentists were
+  // recorded, or charges not tied to a dentist, fall under "Unassigned".
+  const revenueByDentist = useMemo(() => {
+    const rows = new Map();
+    const bucket = (id, name) => {
+      const key = id || 'unassigned';
+      if (!rows.has(key)) rows.set(key, { id: key, name: name || 'Unassigned', billed: 0, collected: 0, outstanding: 0, invoices: 0 });
+      return rows.get(key);
+    };
+    filteredInvoices.forEach((i) => {
+      const dentist = dentists.find((d) => d.id === i.dentistId);
+      const r = bucket(i.dentistId, dentist?.name || i.dentistName);
+      r.billed += Number(i.totalAmount) || 0;
+      r.collected += Number(i.paidAmount) || 0;
+      r.outstanding += Number(i.balanceDue) || 0;
+      r.invoices += 1;
+    });
+    return [...rows.values()].sort((a, b) => b.collected - a.collected);
+  }, [filteredInvoices, dentists]);
+
   const revenueTrend = useMemo(() => {
     const now = new Date();
     const buckets = Array.from({ length: 6 }, (_, i) => {
@@ -336,29 +358,42 @@ export default function Reports() {
         styles: { fontSize: 8.5 },
       });
 
+      // ── Revenue by dentist ──
+      autoTable(doc, {
+        startY: doc.lastAutoTable.finalY + 16,
+        head: [['Dentist', 'Invoices', 'Billed', 'Collected', 'Outstanding']],
+        body: revenueByDentist.length
+          ? revenueByDentist.map((d) => [d.name, d.invoices, pdfMoney(d.billed), pdfMoney(d.collected), pdfMoney(d.outstanding)])
+          : [['No invoices in this period.', '', '', '', '']],
+        theme: 'striped',
+        headStyles: headStyle,
+        columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
+        styles: { fontSize: 8.5 },
+      });
+
       // ── Recent invoices ──
       autoTable(doc, {
         startY: doc.lastAutoTable.finalY + 16,
-        head: [['Invoice', 'Patient', 'Date', 'Total', 'Balance', 'Status']],
+        head: [['Invoice', 'Patient', 'Dentist', 'Date', 'Total', 'Balance', 'Status']],
         body: recentInvoices.length
-          ? recentInvoices.map((i) => [i.invoiceNumber, i.patientName, formatDate(i.date), pdfMoney(i.totalAmount), pdfMoney(i.balanceDue), i.status])
-          : [['No invoices available.', '', '', '', '', '']],
+          ? recentInvoices.map((i) => [i.invoiceNumber, i.patientName, i.dentistName || 'Unassigned', formatDate(i.date), pdfMoney(i.totalAmount), pdfMoney(i.balanceDue), i.status])
+          : [['No invoices available.', '', '', '', '', '', '']],
         theme: 'striped',
         headStyles: headStyle,
-        columnStyles: { 3: { halign: 'right' }, 4: { halign: 'right' } },
+        columnStyles: { 4: { halign: 'right' }, 5: { halign: 'right' } },
         styles: { fontSize: 8.5 },
       });
 
       // ── Recent treatments ──
       autoTable(doc, {
         startY: doc.lastAutoTable.finalY + 16,
-        head: [['Date', 'Patient', 'Procedure', 'Tooth', 'Fee']],
+        head: [['Date', 'Patient', 'Procedure', 'Tooth', 'Dentist', 'Fee']],
         body: filteredTreatments.slice(0, 10).length
-          ? filteredTreatments.slice(0, 10).map((t) => [formatDate(t.date), t.patientName, t.type, t.toothNumber, pdfMoney(t.cost)])
-          : [['No treatments available.', '', '', '', '']],
+          ? filteredTreatments.slice(0, 10).map((t) => [formatDate(t.date), t.patientName, t.type, t.toothNumber, t.dentistName || 'Unassigned', pdfMoney(t.cost)])
+          : [['No treatments available.', '', '', '', '', '']],
         theme: 'striped',
         headStyles: headStyle,
-        columnStyles: { 4: { halign: 'right' } },
+        columnStyles: { 5: { halign: 'right' } },
         styles: { fontSize: 8.5 },
       });
 
@@ -396,9 +431,13 @@ export default function Reports() {
       ...periodSummary.map((r) => [r.label, r.appointments, r.revenue, r.billed, r.outstanding, r.paidInvoices, r.partialInvoices, r.unpaidInvoices]),
       ['Total', periodTotals.appointments, periodTotals.revenue, periodTotals.billed, periodTotals.outstanding, periodTotals.paidInvoices, periodTotals.partialInvoices, periodTotals.unpaidInvoices],
       [],
+      ['Revenue by dentist'],
+      ['Dentist', 'Invoices', 'Billed', 'Collected', 'Outstanding'],
+      ...revenueByDentist.map((d) => [d.name, d.invoices, d.billed, d.collected, d.outstanding]),
+      [],
       ['Invoices in period'],
-      ['Invoice', 'Patient', 'Date', 'Total', 'Paid', 'Balance', 'Status'],
-      ...filteredInvoices.map((i) => [i.invoiceNumber, i.patientName, i.date, i.totalAmount, i.paidAmount, i.balanceDue, i.status]),
+      ['Invoice', 'Patient', 'Dentist', 'Date', 'Total', 'Paid', 'Balance', 'Status'],
+      ...filteredInvoices.map((i) => [i.invoiceNumber, i.patientName, i.dentistName || 'Unassigned', i.date, i.totalAmount, i.paidAmount, i.balanceDue, i.status]),
     ];
     const csv = rows.map((r) => r.map(csvEscape).join(',')).join('\n');
     const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
@@ -707,6 +746,61 @@ export default function Reports() {
           </Card>
         </Grid>
       </Grid>
+
+      {/* ── Revenue by Dentist ── */}
+      <Card sx={{ borderRadius: '12px', overflow: 'hidden' }}>
+        <Box sx={{ px: 2.5, py: 2, borderBottom: `1px solid ${colors.border}` }}>
+          <Typography variant="subtitle2" fontWeight={700}>Revenue by Dentist</Typography>
+          <Typography variant="caption" sx={{ color: colors.textSecondary }}>
+            Credited to whoever performed the treatment. Collected is what patients have actually paid.
+          </Typography>
+        </Box>
+        <Box sx={{ overflowX: 'auto' }}>
+          <Table sx={{ minWidth: 620 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>Dentist</TableCell>
+                <TableCell align="right">Invoices</TableCell>
+                <TableCell align="right">Billed</TableCell>
+                <TableCell align="right">Collected</TableCell>
+                <TableCell align="right">Outstanding</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {revenueByDentist.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} align="center" sx={{ py: 4 }}>
+                    <Typography variant="body2" sx={{ color: colors.textSecondary }}>No invoices in this period.</Typography>
+                  </TableCell>
+                </TableRow>
+              ) : revenueByDentist.map((d) => (
+                <TableRow key={d.id} hover>
+                  <TableCell>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: d.id === 'unassigned' ? colors.textSecondary : colors.textPrimary, fontStyle: d.id === 'unassigned' ? 'italic' : 'normal' }}>
+                      {d.name}
+                    </Typography>
+                  </TableCell>
+                  <TableCell align="right"><Typography variant="body2">{d.invoices}</Typography></TableCell>
+                  <TableCell align="right"><Typography variant="body2">{formatCurrency(d.billed)}</Typography></TableCell>
+                  <TableCell align="right"><Typography variant="body2" sx={{ fontWeight: 800, color: colors.success }}>{formatCurrency(d.collected)}</Typography></TableCell>
+                  <TableCell align="right">
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: d.outstanding > 0 ? colors.error : colors.textSecondary }}>
+                      {formatCurrency(d.outstanding)}
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Box>
+        {revenueByDentist.some((d) => d.id === 'unassigned') && (
+          <Box sx={{ px: 2.5, py: 1.5, borderTop: `1px solid ${colors.border}`, bgcolor: colors.surfaceAlt }}>
+            <Typography variant="caption" sx={{ color: colors.textSecondary }}>
+              Unassigned covers invoices raised before the dentist was recorded, and charges not tied to one.
+            </Typography>
+          </Box>
+        )}
+      </Card>
 
       {/* ── Period Summary (Daily / Weekly / Monthly / Quarterly) ── */}
       <Card sx={{ borderRadius: '12px', overflow: 'hidden' }}>

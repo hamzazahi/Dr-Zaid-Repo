@@ -388,6 +388,8 @@ export const ClinicProvider = ({ children }) => {
               patientId: treatmentData.patientId,
               totalAmount: Number(treatmentData.cost),
               dueDays: 10,
+              // Credit the fee to whoever performed the treatment.
+              dentistId: treatmentData.dentistId || null,
             });
             const pat = patients.find((p) => p.id === treatmentData.patientId);
             if (pat && pat.status !== 'Pending Payment') {
@@ -433,6 +435,8 @@ export const ClinicProvider = ({ children }) => {
       id: uid('inv'),
       patientId: treatmentData.patientId,
       patientName: patientObj?.name || 'Unknown Patient',
+      dentistId: treatmentData.dentistId || null,
+      dentistName: dentistObj?.name || '',
       invoiceNumber: `INV-${now.getFullYear()}-${String(now.getTime()).slice(-6)}`,
       date: today(),
       dueDate: dueDate.toISOString().split('T')[0],
@@ -793,7 +797,7 @@ export const ClinicProvider = ({ children }) => {
         (async () => {
           try {
             const total = plan.items.reduce((sum, it) => sum + Number(it.cost || 0), 0);
-            const inv = await billingService.createInvoice({ patientId: plan.patientId, totalAmount: total, dueDays: 14 });
+            const inv = await billingService.createInvoice({ patientId: plan.patientId, totalAmount: total, dueDays: 14, dentistId: plan.dentistId || null });
             const pat = patients.find((p) => p.id === plan.patientId);
             if (pat && pat.status !== 'Pending Payment') {
               await patientService.update(plan.patientId, { status: 'Pending Payment' });
@@ -816,6 +820,8 @@ export const ClinicProvider = ({ children }) => {
         id: invoiceId,
         patientId: plan.patientId,
         patientName: plan.patientName,
+        dentistId: plan.dentistId || null,
+        dentistName: plan.dentistName || '',
         invoiceNumber: `INV-${now.getFullYear()}-${String(now.getTime()).slice(-6)}`,
         date: today(),
         dueDate: dueDate.toISOString().split('T')[0],
@@ -922,7 +928,7 @@ export const ClinicProvider = ({ children }) => {
     if (live) {
       (async () => {
         try {
-          const inv = await billingService.createInvoice({ patientId: plan.patientId, totalAmount: amount, dueDays: 14 });
+          const inv = await billingService.createInvoice({ patientId: plan.patientId, totalAmount: amount, dueDays: 14, dentistId: plan.dentistId || null });
           await es.treatmentPlans.setPhaseInvoice(planId, Number(phase), inv.id, name);
           const patch = { status: nextStatus };
           if (wholeCaseBilled) patch.invoice_id = inv.id;
@@ -949,6 +955,8 @@ export const ClinicProvider = ({ children }) => {
       id: invoiceId,
       patientId: plan.patientId,
       patientName: plan.patientName,
+      dentistId: plan.dentistId || null,
+      dentistName: plan.dentistName || '',
       invoiceNumber: `INV-${now.getFullYear()}-${String(now.getTime()).slice(-6)}`,
       date: today(),
       dueDate: dueDate.toISOString().split('T')[0],
