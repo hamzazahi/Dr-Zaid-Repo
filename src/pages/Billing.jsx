@@ -35,6 +35,7 @@ import { buildSchedule, summariseSchedule, dueInMonth, INSTALLMENT_STATE } from 
 import { PAYMENT_METHODS, PLAN_CATEGORIES, PLAN_CATEGORY_COLORS } from '../utils/constants';
 import StatusBadge from '../components/common/StatusBadge';
 import { colors } from '../theme/theme';
+import { drawLetterhead, drawFooters, loadClinicLogo, BRAND_NAVY } from '../utils/pdfBrand';
 import { Payment as PaymentIcon, ReceiptLong as ReceiptLongIcon, TrendingUp as TrendingUpIcon, HourglassEmpty as HourglassEmptyIcon, Print as PrintIcon, Block as BlockIcon, Edit as EditIcon, EventRepeat as PlanIcon, ExpandMore as ExpandMoreIcon, ExpandLess as ExpandLessIcon } from '@mui/icons-material';
 
 // PDF-safe money (jsPDF fonts lack the rupee glyph).
@@ -115,35 +116,26 @@ export default function Billing() {
       const match = treatments.find((t) => t.patientId === inv.patientId && Number(t.cost) === Number(inv.totalAmount));
       const description = match ? `${match.type}${match.toothNumber && match.toothNumber !== 'All' ? ` (tooth ${match.toothNumber})` : ''}` : 'Dental treatment / services';
 
+      const logo = await loadClinicLogo();
       const doc = new jsPDF({ unit: 'pt', format: 'a4' });
       const pageW = doc.internal.pageSize.getWidth();
-      const BLUE = [26, 93, 200];
-
-      // Header band
-      doc.setFillColor(...BLUE);
-      doc.rect(0, 0, pageW, 76, 'F');
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(19);
-      doc.text(clinicName, 40, 40);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
-      doc.text([clinic?.address, clinic?.phone].filter(Boolean).join('   |   ') || 'Dental Clinic', 40, 58);
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(22);
-      doc.text('INVOICE', pageW - 40, 46, { align: 'right' });
+      const BLUE = BRAND_NAVY;
+      const top = drawLetterhead(doc, clinic, 'INVOICE', null, logo);
 
       // Meta + Bill To
       doc.setTextColor(60, 60, 60);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-      doc.text(`Invoice #: ${inv.invoiceNumber}`, pageW - 40, 100, { align: 'right' });
-      doc.text(`Date: ${formatDate(inv.date)}`, pageW - 40, 116, { align: 'right' });
+      doc.text(`Invoice #: ${inv.invoiceNumber}`, pageW - 40, top + 28, { align: 'right' });
+      doc.text(`Date: ${formatDate(inv.date)}`, pageW - 40, top + 44, { align: 'right' });
       doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
-      doc.text('BILL TO', 40, 100);
+      doc.text('BILL TO', 40, top + 28);
       doc.setFont('helvetica', 'normal');
-      doc.text(patient?.name || inv.patientName, 40, 116);
-      if (patient?.phone) doc.text(patient.phone, 40, 130);
+      doc.text(patient?.name || inv.patientName, 40, top + 44);
+      if (patient?.phone) doc.text(patient.phone, 40, top + 58);
 
       // Line items
       autoTable(doc, {
-        startY: 150,
+        startY: top + 78,
         head: [['Description', 'Amount']],
         body: [[description, rs(inv.totalAmount)]],
         theme: 'grid',
@@ -176,6 +168,7 @@ export default function Billing() {
       doc.setDrawColor(220, 224, 230); doc.line(40, fy, pageW - 40, fy);
       doc.setFontSize(10); doc.setTextColor(60, 60, 60);
       doc.text(`Thank you for choosing ${clinicName}.`, 40, fy + 20);
+      drawFooters(doc, clinicName, `Invoice ${inv.invoiceNumber}`);
 
       doc.autoPrint();
       const url = doc.output('bloburl');
