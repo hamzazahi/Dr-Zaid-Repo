@@ -5,11 +5,13 @@ import {
   Box,
   Button,
   Card,
+  Checkbox,
   Collapse,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   Grid,
   IconButton,
   LinearProgress,
@@ -35,7 +37,7 @@ import { useClinicData } from '../hooks/useClinicData';
 import { usePermissions } from '../hooks/usePermissions';
 import { useNotification } from '../hooks/useNotification';
 import { formatCurrency, formatDate } from '../utils/helpers';
-import { TREATMENT_TYPES, TREATMENT_COSTS, TOOTH_NUMBERS, PLAN_CATEGORIES, PLAN_CATEGORY_COLORS, PLAN_TEMPLATES, PLAN_PHASE_NAMES, groupPlanPhases } from '../utils/constants';
+import { TREATMENT_TYPES, TREATMENT_COSTS, TOOTH_NUMBERS, PLAN_CATEGORIES, PLAN_CATEGORY_COLORS, PLAN_TEMPLATES, PLAN_PHASE_NAMES, PLAN_OPTIONS, groupPlanPhases } from '../utils/constants';
 import { orthoCaseProgress, defaultDebondDate, ORTHO_PHASE } from '../utils/orthoCase';
 import { colors } from '../theme/theme';
 
@@ -82,7 +84,7 @@ export default function TreatmentPlans() {
 
   const [expanded, setExpanded] = useState(null);
   const [openDialog, setOpenDialog] = useState(false);
-  const [form, setForm] = useState({ patientId: '', dentistId: 'dentist-1', title: '', category: 'General', bandingDate: '', debondDate: '', items: [EMPTY_ITEM()] });
+  const [form, setForm] = useState({ patientId: '', dentistId: 'dentist-1', title: '', category: 'General', bandingDate: '', debondDate: '', options: {}, items: [EMPTY_ITEM()] });
   const [formError, setFormError] = useState('');
   const [filter, setFilter] = useState('All');
 
@@ -101,8 +103,30 @@ export default function TreatmentPlans() {
       title: prev.title || (category === 'General' ? '' : `${category} Case`),
       bandingDate: banding,
       debondDate: banding ? defaultDebondDate(banding) : '',
+      options: {},
       items: template.length ? template.map((it) => ({ ...it })) : [EMPTY_ITEM()],
     }));
+    setFormError('');
+  };
+
+  // Add-ons a case may or may not include - a retainer, for instance. Ticking
+  // one inserts its stage into the right phase and its fee into the total;
+  // unticking takes both out again. The patient is billed for what was chosen.
+  const toggleOption = (opt) => {
+    setForm((prev) => {
+      const on = !prev.options?.[opt.key];
+      const without = prev.items.filter((it) => it.procedure !== opt.procedure);
+      const items = on
+        ? [...without, {
+            procedure: opt.procedure,
+            toothNumber: '-',
+            cost: TREATMENT_COSTS[opt.procedure] ?? 0,
+            kind: 'procedure',
+            phase: opt.phase,
+          }].sort((a, b) => (a.phase || 1) - (b.phase || 1))
+        : without;
+      return { ...prev, options: { ...prev.options, [opt.key]: on }, items };
+    });
     setFormError('');
   };
 
@@ -166,7 +190,7 @@ export default function TreatmentPlans() {
   const addItem = () => setForm((prev) => ({ ...prev, items: [...prev.items, EMPTY_ITEM()] }));
   const removeItem = (idx) => setForm((prev) => ({ ...prev, items: prev.items.filter((_, i) => i !== idx) }));
 
-  const resetForm = () => { setForm({ patientId: '', dentistId: 'dentist-1', title: '', category: 'General', bandingDate: '', debondDate: '', items: [EMPTY_ITEM()] }); setFormError(''); };
+  const resetForm = () => { setForm({ patientId: '', dentistId: 'dentist-1', title: '', category: 'General', bandingDate: '', debondDate: '', options: {}, items: [EMPTY_ITEM()] }); setFormError(''); };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -509,6 +533,42 @@ export default function TreatmentPlans() {
                   {PLAN_CATEGORIES.map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
                 </TextField>
               </Grid>
+              {/* Optional add-ons for this category. Off by default, so the
+                  standard case keeps its usual price. */}
+              {(PLAN_OPTIONS[form.category] || []).length > 0 && (
+                <Grid item xs={12}>
+                  <Box sx={{ px: 1.75, py: 1.25, borderRadius: '8px', border: `1px solid ${colors.border}`, bgcolor: colors.surfaceAlt }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: '0.06em', fontSize: '0.66rem' }}>
+                      Include with this case
+                    </Typography>
+                    <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap sx={{ mt: 0.5 }}>
+                      {(PLAN_OPTIONS[form.category] || []).map((opt) => (
+                        <FormControlLabel
+                          key={opt.key}
+                          control={(
+                            <Checkbox
+                              size="small"
+                              checked={Boolean(form.options?.[opt.key])}
+                              onChange={() => toggleOption(opt)}
+                            />
+                          )}
+                          label={(
+                            <Typography variant="body2" sx={{ fontSize: '0.86rem' }}>
+                              {opt.label}
+                              <Box component="span" sx={{ color: colors.textSecondary, ml: 0.75 }}>
+                                +{formatCurrency(TREATMENT_COSTS[opt.procedure] ?? 0)}
+                              </Box>
+                            </Typography>
+                          )}
+                        />
+                      ))}
+                    </Stack>
+                    <Typography variant="caption" sx={{ color: colors.textLight, display: 'block', mt: 0.25 }}>
+                      Leave unticked and the case is billed without it.
+                    </Typography>
+                  </Box>
+                </Grid>
+              )}
               {/* An ortho case is a span. These two dates are the only ones
                   entered: the months of treatment, how far through the case is
                   and how many adjustment visits to expect all follow. */}
