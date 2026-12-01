@@ -873,6 +873,54 @@ export const ClinicProvider = ({ children }) => {
     }));
   }, [live, treatmentPlans]);
 
+  // Edit a saved plan: correct the title or dates, re-price a stage, add one
+  // that was missed, drop one no longer needed.
+  //
+  // A phase that has already been BILLED is left alone. Its invoice exists and
+  // the patient may have paid against it, so re-pricing or deleting its stages
+  // behind the invoice would put the plan and the money out of step. The
+  // dialog enforces this too; this is the second lock.
+  const updateTreatmentPlan = useCallback((id, { title, dentistId, bandingDate, debondDate, items }) => {
+    const plan = treatmentPlans.find((p) => p.id === id);
+    if (!plan) return false;
+
+    const billedPhases = new Set((plan.phases || []).filter((ph) => ph.invoiceId).map((ph) => Number(ph.phase)));
+    // Keep every stage of a billed phase exactly as it was, and take the
+    // edited version of everything else.
+    const keptBilled = plan.items.filter((it) => billedPhases.has(Number(it.phase) || 1));
+    const edited = (items || []).filter((it) => !billedPhases.has(Number(it.phase) || 1));
+    const nextItems = [...keptBilled, ...edited]
+      .map((it) => ({ ...it, phase: Number(it.phase) || 1, cost: Number(it.cost) || 0 }))
+      .sort((a, b) => a.phase - b.phase);
+
+    const dentistObj = dentists.find((d) => d.id === dentistId);
+    const patch = {
+      title: title?.trim() || plan.title,
+      dentistId: dentistId ?? plan.dentistId,
+      dentistName: dentistObj?.name ?? plan.dentistName,
+      bandingDate: bandingDate ?? plan.bandingDate,
+      debondDate: debondDate ?? plan.debondDate,
+    };
+
+    if (live) {
+      es.treatmentPlans.updateWithItems(id, {
+        title: patch.title,
+        dentist_id: patch.dentistId || null,
+        banding_date: patch.bandingDate || null,
+        debond_date: patch.debondDate || null,
+      }, nextItems)
+        .then(() => reloadLive('treatmentPlans'))
+        .catch((e) => { console.error('[live] updateTreatmentPlan:', e.message); reloadLive('treatmentPlans'); });
+    } else {
+      setTreatmentPlans((prev) => prev.map((p) => (p.id === id
+        ? { ...p, ...patch, items: nextItems.map((it) => ({ ...it, id: it.id || uid('pli') })) }
+        : p)));
+    }
+
+    logAudit('Treatment Plans', 'Plan edited', `${patch.title} for ${plan.patientName}${billedPhases.size ? ` (${billedPhases.size} billed phase${billedPhases.size !== 1 ? 's' : ''} left untouched)` : ''}`);
+    return true;
+  }, [live, treatmentPlans, dentists, reloadLive, logAudit]);
+
   // Remove a treatment plan - a case opened by mistake, a duplicate, a patient
   // who never went ahead. Doctor-only (the database enforces that too).
   //
@@ -1874,6 +1922,7 @@ export const ClinicProvider = ({ children }) => {
       togglePlanItem,
       acceptPlanPhase,
       deleteTreatmentPlan,
+      updateTreatmentPlan,
       staff,
       addStaff,
       updateStaffStatus,
@@ -1956,7 +2005,7 @@ export const ClinicProvider = ({ children }) => {
       patients, appointments, treatments, invoices, payments, dentists,
       toothRecords, toothHistory, updateTooth, prescriptions, addPrescription,
       updatePrescriptionStatus, treatmentPlans, addTreatmentPlan, acceptPlanPhase,
-      deleteTreatmentPlan,
+      deleteTreatmentPlan, updateTreatmentPlan,
       updateTreatmentPlanStatus, togglePlanItem, staff, addStaff, updateStaffStatus,
       labCases, addLabCase, updateLabCaseStatus, updateLabCase, recalls, addRecall,
       sendRecallReminder, updateRecallStatus, documents, addDocument, deleteDocument,

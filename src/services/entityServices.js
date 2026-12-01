@@ -86,6 +86,46 @@ const treatmentPlans = {
   // Stages and phases cascade with the plan. Any invoice already raised for it
   // does NOT - money owed survives the record being removed.
   remove: (id) => q(supabase.from('treatment_plans').delete().eq('id', id)),
+
+  // Edit a saved plan. Items are reconciled rather than wiped and re-inserted,
+  // because a stage already ticked off carries its `done` flag and a plan in
+  // progress must not lose that. Rows the doctor removed are deleted, rows
+  // that stayed are updated in place, and new ones are inserted.
+  updateWithItems: async (planId, patch, items) => {
+    if (Object.keys(patch).length) {
+      await q(supabase.from('treatment_plans').update(patch).eq('id', planId));
+    }
+    const existing = await q(supabase.from('plan_items').select('id').eq('plan_id', planId));
+    const existingIds = new Set((existing ?? []).map((r) => r.id));
+    const incomingIds = new Set(items.map((it) => it.id).filter((id) => existingIds.has(id)));
+
+    const toDelete = [...existingIds].filter((id) => !incomingIds.has(id));
+    if (toDelete.length) {
+      await q(supabase.from('plan_items').delete().in('id', toDelete));
+    }
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i];
+      const row = {
+        procedure: it.procedure,
+        tooth_number: it.toothNumber || '-',
+        cost: Number(it.cost) || 0,
+        sort_order: i + 1,
+        kind: it.kind === 'wait' ? 'wait' : 'procedure',
+        phase: Number(it.phase) || 1,
+      };
+      if (existingIds.has(it.id)) {
+        await q(supabase.from('plan_items').update(row).eq('id', it.id));
+      } else {
+        await q(supabase.from('plan_items').insert({ ...row, plan_id: planId }).select());
+      }
+    }
+    const full = await q(supabase
+      .from('treatment_plans')
+      .select(`*, ${P_NAME}, ${S_NAME}, plan_items(*), plan_phases(*)`)
+      .eq('id', planId)
+      .single());
+    return planFrom(full);
+  },
   // Record the invoice raised for one phase. Upserts so a plan created before
   // phases existed still gets its row.
   setPhaseInvoice: (planId, phase, invoiceId, name) =>
