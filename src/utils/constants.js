@@ -21,6 +21,7 @@ export const TREATMENT_TYPES = [
   'Healing Abutment',
   'Implant Impression / Scan',
   'Implant Crown',
+  'Implant Retainer',
   'Implant Review',
   // Orthodontic stages
   'Ortho Consultation & Records',
@@ -57,6 +58,7 @@ export const TREATMENT_COSTS = {
   'Healing Abutment': 10000,
   'Implant Impression / Scan': 5000,
   'Implant Crown': 45000,
+  'Implant Retainer': 10000,
   'Implant Review': 0,
   'Ortho Consultation & Records': 5000,
   'Separators / Banding': 8000,
@@ -105,6 +107,17 @@ export const PLAN_PHASE_NAMES = {
     2: 'Active treatment',
     3: 'Debond & retention',
   },
+};
+
+// Add-ons a case may or may not include. They are OFF by default, so the
+// standard template keeps its usual price, and ticking one adds its stage and
+// its fee to the plan. The patient is billed for exactly what was chosen.
+export const PLAN_OPTIONS = {
+  General: [],
+  Implant: [
+    { key: 'retainer', label: 'Retainer', procedure: 'Implant Retainer', phase: 3 },
+  ],
+  Ortho: [],
 };
 
 // Standard sequences, offered as starting points. Waits carry no fee and are
