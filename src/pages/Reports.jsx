@@ -50,6 +50,7 @@ import { useNotification } from '../hooks/useNotification';
 import { formatCurrency, formatDate } from '../utils/helpers';
 import { buildPeriodSummary, totalsFromBuckets, GRANULARITIES } from '../utils/reporting';
 import { colors } from '../theme/theme';
+import { drawLetterhead, drawFooters, loadClinicLogo, BRAND_NAVY } from '../utils/pdfBrand';
 import StatusBadge from '../components/common/StatusBadge';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -146,7 +147,7 @@ const PRESETS = [
 ];
 
 export default function Reports() {
-  const { patients, appointments, treatments, invoices, payments, dentists } = useClinicData();
+  const { patients, appointments, treatments, invoices, payments, dentists, locations } = useClinicData();
   const { notify } = useNotification();
 
   const [pdfBusy, setPdfBusy]     = useState(false);
@@ -298,27 +299,19 @@ export default function Reports() {
       const { jsPDF } = await import('jspdf');
       const autoTable = (await import('jspdf-autotable')).default;
 
+      const logo = await loadClinicLogo();
+      const clinic = locations?.find((l) => l.isPrimary) || locations?.[0];
       const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-      const pageW = doc.internal.pageSize.getWidth();
-      const BLUE = [26, 93, 200];
+      const BLUE = BRAND_NAVY;
 
       // ── Header ──
-      doc.setFillColor(...BLUE);
-      doc.rect(0, 0, pageW, 6, 'F');
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(18);
-      doc.setTextColor(...BLUE);
-      doc.text('Dr Zaid Dental — Clinic Performance Report', 40, 46);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(9.5);
-      doc.setTextColor(107, 114, 128);
-      doc.text(`Generated ${new Date().toLocaleString()}   |   Period: ${subtitleText}`, 40, 63);
+      const top = drawLetterhead(doc, clinic, 'CLINIC PERFORMANCE REPORT', `Period: ${subtitleText}`, logo);
 
       const headStyle = { fillColor: BLUE, textColor: 255, fontStyle: 'bold', fontSize: 9 };
 
       // ── KPI row ──
       autoTable(doc, {
-        startY: 80,
+        startY: top + 20,
         head: [['Patients', 'Appointments', 'Treatments', 'Outstanding']],
         body: [[patients.length, filteredAppointments.length, filteredTreatments.length, pdfMoney(report.outstanding)]],
         theme: 'grid',
@@ -397,6 +390,11 @@ export default function Reports() {
         styles: { fontSize: 8.5 },
       });
 
+      drawFooters(
+        doc,
+        clinic?.name || 'Dr. Zaid Dental Care',
+        `Performance report · generated ${new Date().toLocaleDateString()}`,
+      );
       doc.save(`dr-zaid-report_${startDate}_to_${endDate}.pdf`);
     } catch (err) {
       console.error('PDF generation failed:', err);

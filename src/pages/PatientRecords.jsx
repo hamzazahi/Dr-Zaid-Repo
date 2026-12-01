@@ -32,6 +32,7 @@ import { useNotification } from '../hooks/useNotification';
 import { formatCurrency, formatDate, calculateAge, patientRef } from '../utils/helpers';
 import { PATIENT_STATUSES } from '../utils/constants';
 import { writeStatement, statementFileName } from '../utils/statementPdf';
+import { drawLetterhead, drawFooters, loadClinicLogo, BRAND_NAVY } from '../utils/pdfBrand';
 import StatusBadge from '../components/common/StatusBadge';
 import { colors } from '../theme/theme';
 
@@ -107,26 +108,17 @@ export default function PatientRecords() {
       const autoTable = (await import('jspdf-autotable')).default;
       const p = rec.patient;
 
+      const logo = await loadClinicLogo();
       const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-      const pageW = doc.internal.pageSize.getWidth();
-      const BLUE = [15, 76, 129];
-
-      doc.setFillColor(...BLUE);
-      doc.rect(0, 0, pageW, 72, 'F');
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(17);
-      doc.text(clinicName, 40, 38);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
-      doc.text([clinic?.address, clinic?.phone].filter(Boolean).join('   |   ') || 'Dental Clinic', 40, 55);
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
-      doc.text('PATIENT RECORD', pageW - 40, 44, { align: 'right' });
+      const BLUE = BRAND_NAVY;
+      const top = drawLetterhead(doc, clinic, 'PATIENT RECORD', null, logo);
 
       const headStyle = { fillColor: BLUE, textColor: 255, fontStyle: 'bold' };
       const age = calculateAge(p.dob);
 
       // Demographics
       autoTable(doc, {
-        startY: 92,
+        startY: top + 22,
         head: [[`${p.name}`, patientRef(p.id)]],
         body: [
           ['Gender', p.gender || '-'],
@@ -211,17 +203,7 @@ export default function PatientRecords() {
           .map((r) => [formatDate(r.date), r.medication, r.dosage || '-', r.duration || '-']),
         {});
 
-      // Footer on every page
-      const pages = doc.internal.getNumberOfPages();
-      for (let i = 1; i <= pages; i += 1) {
-        doc.setPage(i);
-        doc.setFontSize(8); doc.setTextColor(130, 130, 130);
-        doc.text(
-          `${clinicName} · ${p.name} · generated ${formatDate(new Date().toISOString().split('T')[0])}`,
-          40, doc.internal.pageSize.getHeight() - 24,
-        );
-        doc.text(`Page ${i} of ${pages}`, pageW - 40, doc.internal.pageSize.getHeight() - 24, { align: 'right' });
-      }
+      drawFooters(doc, clinicName, `${p.name} · generated ${formatDate(new Date().toISOString().split('T')[0])}`);
 
       const safe = (p.name || 'patient').replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase();
       doc.save(`patient-record_${safe}_${patientRef(p.id)}.pdf`);
@@ -237,8 +219,10 @@ export default function PatientRecords() {
     try {
       const { jsPDF } = await import('jspdf');
       const autoTable = (await import('jspdf-autotable')).default;
+      const logo = await loadClinicLogo();
       const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-      writeStatement(doc, autoTable, rec, clinic, paymentSchedules);
+      writeStatement(doc, autoTable, rec, clinic, paymentSchedules, logo);
+      drawFooters(doc, clinicName, `Statement for ${rec.patient.name}`);
       doc.save(statementFileName(rec.patient));
       notify(`Statement downloaded for ${rec.patient.name}.`, 'success');
     } catch (err) {
@@ -255,11 +239,13 @@ export default function PatientRecords() {
     try {
       const { jsPDF } = await import('jspdf');
       const autoTable = (await import('jspdf-autotable')).default;
+      const logo = await loadClinicLogo();
       const doc = new jsPDF({ unit: 'pt', format: 'a4' });
       visible.forEach((rec, idx) => {
         if (idx > 0) doc.addPage();
-        writeStatement(doc, autoTable, rec, clinic, paymentSchedules);
+        writeStatement(doc, autoTable, rec, clinic, paymentSchedules, logo);
       });
+      drawFooters(doc, clinicName, 'Patient statements');
       doc.save(`statements_${visible.length}-patients_${new Date().toISOString().split('T')[0]}.pdf`);
       notify(`${visible.length} statement${visible.length !== 1 ? 's' : ''} in one file, a page each.`, 'success');
     } catch (err) {
@@ -280,9 +266,11 @@ export default function PatientRecords() {
     try {
       const { jsPDF } = await import('jspdf');
       const autoTable = (await import('jspdf-autotable')).default;
+      const logo = await loadClinicLogo();
       for (const rec of visible) {
         const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-        writeStatement(doc, autoTable, rec, clinic, paymentSchedules);
+        writeStatement(doc, autoTable, rec, clinic, paymentSchedules, logo);
+        drawFooters(doc, clinicName, `Statement for ${rec.patient.name}`);
         doc.save(statementFileName(rec.patient));
         // A short gap keeps the browser from dropping saves fired back to back.
         await new Promise((resolve) => { setTimeout(resolve, 350); });
@@ -301,21 +289,17 @@ export default function PatientRecords() {
     try {
       const { jsPDF } = await import('jspdf');
       const autoTable = (await import('jspdf-autotable')).default;
+      const logo = await loadClinicLogo();
       const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' });
-      const pageW = doc.internal.pageSize.getWidth();
-      const BLUE = [15, 76, 129];
-
-      doc.setFillColor(...BLUE);
-      doc.rect(0, 0, pageW, 64, 'F');
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
-      doc.text(clinicName, 40, 34);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-      doc.text(`Patient list · ${visible.length} patient${visible.length !== 1 ? 's' : ''}`
-        + (statusFilter !== 'All' ? ` · ${statusFilter}` : ''), 40, 50);
+      const BLUE = BRAND_NAVY;
+      const top = drawLetterhead(
+        doc, clinic, 'PATIENT LIST',
+        `${visible.length} patient${visible.length !== 1 ? 's' : ''}${statusFilter !== 'All' ? ` · ${statusFilter}` : ''}${owingOnly ? ' · owing only' : ''}`,
+        logo,
+      );
 
       autoTable(doc, {
-        startY: 84,
+        startY: top + 20,
         head: [['Ref', 'Name', 'Gender', 'Age', 'Phone', 'Status', 'Visits', 'Last visit', 'Billed', 'Outstanding']],
         body: visible.map((r) => [
           patientRef(r.patient.id), r.patient.name, r.patient.gender || '-',
@@ -329,6 +313,7 @@ export default function PatientRecords() {
         styles: { fontSize: 8.5, cellPadding: 4 },
       });
 
+      drawFooters(doc, clinicName, 'Patient list');
       doc.save(`patient-list_${new Date().toISOString().split('T')[0]}.pdf`);
       notify(`Downloaded ${visible.length} patient${visible.length !== 1 ? 's' : ''}.`, 'success');
     } catch (err) {

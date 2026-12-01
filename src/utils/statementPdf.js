@@ -12,8 +12,9 @@
 
 import { formatDate, patientRef } from './helpers';
 import { summariseSchedule, INSTALLMENT_STATE } from './paymentPlan';
+import { drawLetterhead, BRAND_NAVY } from './pdfBrand';
 
-const BLUE = [15, 76, 129];
+const BLUE = BRAND_NAVY;
 
 // jsPDF's built-in fonts have no rupee glyph.
 const rs = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
@@ -23,41 +24,32 @@ export const statementFileName = (patient) => {
   return `statement_${safe}_${patientRef(patient?.id)}.pdf`;
 };
 
-export const writeStatement = (doc, autoTable, rec, clinic, schedules = []) => {
+export const writeStatement = (doc, autoTable, rec, clinic, schedules = [], logo = null) => {
   const p = rec.patient;
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
-  const clinicName = clinic?.name || 'Dr. Zaid Dental Clinic';
   const today = new Date().toISOString().split('T')[0];
   const headStyle = { fillColor: BLUE, textColor: 255, fontStyle: 'bold' };
 
   // ── Letterhead ──
-  doc.setFillColor(...BLUE);
-  doc.rect(0, 0, pageW, 72, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(17);
-  doc.text(clinicName, 40, 36);
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
-  doc.text([clinic?.address, clinic?.phone].filter(Boolean).join('   |   ') || 'Dental Clinic', 40, 54);
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
-  doc.text('STATEMENT OF ACCOUNT', pageW - 40, 42, { align: 'right' });
+  const top = drawLetterhead(doc, clinic, 'STATEMENT OF ACCOUNT', null, logo);
 
   // ── Who it is for, and as at when ──
   doc.setTextColor(60, 60, 60);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
-  doc.text('BILL TO', 40, 100);
+  doc.text('BILL TO', 40, top + 28);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-  doc.text(p.name, 40, 116);
-  let y = 130;
+  doc.text(p.name, 40, top + 44);
+  let y = top + 58;
   if (p.phone) { doc.text(p.phone, 40, y); y += 14; }
   if (p.address) { doc.text(doc.splitTextToSize(p.address, 240), 40, y); }
 
   doc.setFontSize(9.5);
-  doc.text(`Patient ref: ${patientRef(p.id)}`, pageW - 40, 100, { align: 'right' });
-  doc.text(`Statement date: ${formatDate(today)}`, pageW - 40, 116, { align: 'right' });
+  doc.text(`Patient ref: ${patientRef(p.id)}`, pageW - 40, top + 28, { align: 'right' });
+  doc.text(`Statement date: ${formatDate(today)}`, pageW - 40, top + 44, { align: 'right' });
 
   // ── The figure that matters, stated plainly ──
-  const boxY = 156;
+  const boxY = top + 84;
   doc.setDrawColor(220, 226, 233);
   doc.setFillColor(rec.outstanding > 0 ? 254 : 236, rec.outstanding > 0 ? 242 : 253, rec.outstanding > 0 ? 242 : 245);
   doc.roundedRect(40, boxY, pageW - 80, 52, 4, 4, 'FD');
@@ -144,6 +136,4 @@ export const writeStatement = (doc, autoTable, rec, clinic, schedules = []) => {
     closing = `Please settle ${rs(rec.outstanding)} at your next visit, or contact us to arrange a payment plan.`;
   }
   doc.text(closing, 40, fy);
-  doc.setFontSize(8); doc.setTextColor(140, 140, 140);
-  doc.text(`${clinicName} · statement generated ${formatDate(today)}`, 40, pageH - 28);
 };
