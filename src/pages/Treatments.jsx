@@ -68,10 +68,32 @@ export default function Treatments() {
 
   const handleChange = (field, value) => {
     setFormError('');
-    // Picking a known procedure fills its fee; typing a custom one keeps the
-    // fee you entered (so custom treatments aren't wiped).
-    setForm((prev) => ({ ...prev, [field]: value, ...(field === 'type' ? { cost: TREATMENT_COSTS[value] ?? prev.cost } : {}) }));
+    setForm((prev) => {
+      const next = { ...prev, [field]: value };
+      // The fee follows the procedure AND how many teeth it is done on: two
+      // root canals is two fees, not one. Before this, picking two teeth
+      // logged a single treatment at a single fee and under-billed the
+      // patient, which is why the same procedure was being logged twice.
+      // Picking a known procedure fills its fee; typing a custom one keeps
+      // the fee you entered, so custom treatments are not wiped.
+      if (field === 'type' || field === 'teeth') {
+        const unit = TREATMENT_COSTS[next.type];
+        if (unit !== undefined) {
+          next.cost = unit * Math.max(1, next.teeth.length);
+        }
+      }
+      return next;
+    });
   };
+
+  // What the fee line is made of, shown under the field so the multiplication
+  // is never a surprise.
+  const feeBreakdown = useMemo(() => {
+    const unit = TREATMENT_COSTS[form.type];
+    const count = Math.max(1, form.teeth.length);
+    if (unit === undefined || count < 2) return '';
+    return `${formatCurrency(unit)} x ${count} teeth`;
+  }, [form.type, form.teeth]);
 
   // Fee schedule (price list) with a live search filter.
   const feeList = useMemo(() => {
@@ -201,7 +223,7 @@ export default function Treatments() {
                 />
               </Grid>
               <Grid item xs={12} md={3}>
-                <TextField label="Fee (PKR)" type="number" value={form.cost} onChange={(e) => handleChange('cost', e.target.value)} fullWidth required inputProps={{ min: 0 }} disabled={Number(form.cost) === 0 && form.cost !== ''} helperText={Number(form.cost) <= 0 && form.cost !== '' ? 'Free - no invoice will be created' : ' '} />
+                <TextField label="Fee (PKR)" type="number" value={form.cost} onChange={(e) => handleChange('cost', e.target.value)} fullWidth required inputProps={{ min: 0 }} disabled={Number(form.cost) === 0 && form.cost !== ''} helperText={Number(form.cost) <= 0 && form.cost !== '' ? 'Free - no invoice will be created' : (feeBreakdown || ' ')} />
               </Grid>
               <Grid item xs={12} md={3}>
                 <FormControlLabel

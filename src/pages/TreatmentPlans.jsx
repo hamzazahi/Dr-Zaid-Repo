@@ -30,6 +30,7 @@ import {
   ExpandMore as ExpandMoreIcon,
   ExpandLess as ExpandLessIcon,
   DeleteOutline as DeleteIcon,
+  Edit as EditIcon,
   ReceiptLong as ReceiptIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
@@ -76,7 +77,7 @@ function CategoryPill({ category }) {
 }
 
 export default function TreatmentPlans() {
-  const { patients, dentists, treatmentPlans, addTreatmentPlan, updateTreatmentPlanStatus, togglePlanItem, acceptPlanPhase } = useClinicData();
+  const { patients, dentists, treatmentPlans, addTreatmentPlan, updateTreatmentPlan, updateTreatmentPlanStatus, togglePlanItem, acceptPlanPhase } = useClinicData();
   const { canEdit } = usePermissions();
   const editable = canEdit('/treatment-plans');
   const { notify } = useNotification();
@@ -87,6 +88,32 @@ export default function TreatmentPlans() {
   const [form, setForm] = useState({ patientId: '', dentistId: 'dentist-1', title: '', category: 'General', bandingDate: '', debondDate: '', options: {}, items: [EMPTY_ITEM()] });
   const [formError, setFormError] = useState('');
   const [filter, setFilter] = useState('All');
+  // When set, the dialog is editing this plan rather than creating one.
+  const [editingPlan, setEditingPlan] = useState(null);
+  // Phases already billed are locked: their invoice exists and may be part
+  // paid, so re-pricing or deleting them behind it would desync the money.
+  const lockedPhases = useMemo(
+    () => new Set((editingPlan?.phases || []).filter((ph) => ph.invoiceId).map((ph) => Number(ph.phase))),
+    [editingPlan],
+  );
+
+  const openEdit = (plan) => {
+    setEditingPlan(plan);
+    setForm({
+      patientId: plan.patientId,
+      dentistId: plan.dentistId || 'dentist-1',
+      title: plan.title,
+      category: plan.category || 'General',
+      bandingDate: plan.bandingDate || '',
+      debondDate: plan.debondDate || '',
+      options: {},
+      items: plan.items.map((it) => ({ ...it })),
+    });
+    setFormError('');
+    setOpenDialog(true);
+  };
+
+  const closeDialog = () => { setOpenDialog(false); setEditingPlan(null); setFormError(''); };
 
   // Choosing Implant or Ortho loads that category's standard stages, in order,
   // at the default fees - a starting point the doctor edits before saving.
@@ -209,8 +236,28 @@ export default function TreatmentPlans() {
       return;
     }
     const patient = patients.find((p) => p.id === form.patientId);
+
+    if (editingPlan) {
+      const ok = updateTreatmentPlan(editingPlan.id, {
+        title: form.title,
+        dentistId: form.dentistId,
+        bandingDate: form.bandingDate,
+        debondDate: form.debondDate,
+        items: form.items,
+      });
+      if (!ok) { setFormError('Could not save this plan. Please refresh and try again.'); return; }
+      notify(
+        `${form.title?.trim() || 'Plan'} updated for ${patient?.name}.`
+        + (lockedPhases.size ? ` Billed phase${lockedPhases.size !== 1 ? 's' : ''} left unchanged.` : ''),
+        'success',
+      );
+      closeDialog();
+      resetForm();
+      return;
+    }
+
     addTreatmentPlan({ ...form, phaseNames: PLAN_PHASE_NAMES[form.category] || {} });
-    setOpenDialog(false);
+    closeDialog();
     resetForm();
     notify(`Treatment plan created for ${patient?.name}.`, 'success');
   };
@@ -390,8 +437,21 @@ export default function TreatmentPlans() {
                     )}
                     {multiPhase && (
                       <Typography variant="caption" sx={{ color: colors.textSecondary, whiteSpace: 'nowrap' }}>
-                        {phases.filter((ph) => ph.invoiceId).length}/{phases.length} phases billed
+                        {/* Only phases carrying a fee can be billed; a phase of
+                            waits alone would otherwise never complete. */}
+                        {phases.filter((ph) => ph.invoiceId).length}/{phases.filter((ph) => ph.total > 0).length} phases billed
                       </Typography>
+                    )}
+                    {editable && (
+                      <Button
+                        size="small"
+                        color="inherit"
+                        startIcon={<EditIcon sx={{ fontSize: 15 }} />}
+                        onClick={() => openEdit(plan)}
+                        sx={{ fontWeight: 600, fontSize: '0.75rem', textTransform: 'none', color: colors.textSecondary }}
+                      >
+                        Edit
+                      </Button>
                     )}
                     {plan.invoiceId && (
                       <Button size="small" onClick={() => navigate('/billing')} sx={{ fontWeight: 600, fontSize: '0.75rem', textTransform: 'none' }}>
@@ -433,7 +493,9 @@ export default function TreatmentPlans() {
                               <Box sx={{ display: 'inline-flex', px: '8px', py: '3px', borderRadius: '6px', bgcolor: '#ECFDF5' }}>
                                 <Typography sx={{ fontSize: '0.68rem', fontWeight: 700, color: colors.success }}>Billed</Typography>
                               </Box>
-                            ) : editable && ph.total > 0 ? (
+                            ) : ph.total <= 0 ? (
+                              <Typography variant="caption" sx={{ color: colors.textLight }}>No charge</Typography>
+                            ) : editable ? (
                               <Button
                                 size="small"
                                 variant="contained"
@@ -499,10 +561,14 @@ export default function TreatmentPlans() {
       )}
 
       {/* New plan dialog */}
-      <Dialog open={openDialog} onClose={() => { setOpenDialog(false); setFormError(''); }} maxWidth="md" fullWidth>
+      <Dialog open={openDialog} onClose={closeDialog} maxWidth="md" fullWidth>
         <DialogTitle sx={{ fontWeight: 700, borderBottom: `1px solid ${colors.border}` }}>
-          Create Treatment Plan
-          <Typography variant="caption" sx={{ display: 'block', color: colors.textSecondary, fontWeight: 400, mt: 0.25 }}>Group multiple procedures into one plan. Fields marked * are required.</Typography>
+          {editingPlan ? 'Edit Treatment Plan' : 'Create Treatment Plan'}
+          <Typography variant="caption" sx={{ display: 'block', color: colors.textSecondary, fontWeight: 400, mt: 0.25 }}>
+            {editingPlan
+              ? 'Re-price, add or remove stages. Phases already billed are locked.'
+              : 'Group multiple procedures into one plan. Fields marked * are required.'}
+          </Typography>
         </DialogTitle>
         <form onSubmit={handleSubmit} noValidate>
           <DialogContent sx={{ p: 3 }}>
@@ -620,9 +686,22 @@ export default function TreatmentPlans() {
 
             <Typography variant="caption" sx={{ fontWeight: 700, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Procedures</Typography>
             <Stack spacing={1.5} sx={{ mt: 1 }}>
-              {form.items.map((it, idx) => (
+              {form.items.map((it, idx) => {
+                const locked = lockedPhases.has(Number(it.phase) || 1);
+                return (
                 <Stack key={idx} direction="row" spacing={1.5} alignItems="center">
-                  {it.kind === 'wait' ? (
+                  {locked ? (
+                    // Already invoiced: shown for context, not editable.
+                    <Box sx={{ flex: 1, px: 1.5, py: 1, borderRadius: '8px', border: `1px solid ${colors.border}`, bgcolor: colors.surfaceAlt, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography sx={{ fontSize: '0.84rem', fontWeight: 600, color: colors.textSecondary }}>{it.procedure}</Typography>
+                        <Typography variant="caption" sx={{ color: colors.textLight }}>Billed already - locked</Typography>
+                      </Box>
+                      <Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: colors.textSecondary, whiteSpace: 'nowrap' }}>
+                        {it.kind === 'wait' ? 'No charge' : formatCurrency(it.cost)}
+                      </Typography>
+                    </Box>
+                  ) : it.kind === 'wait' ? (
                     // A healing period: named, unpriced, and removable if this
                     // case does not need it.
                     <Box sx={{ flex: 1, px: 1.5, py: 1, borderRadius: '8px', border: `1px dashed ${colors.border}`, bgcolor: colors.surfaceAlt }}>
@@ -642,11 +721,12 @@ export default function TreatmentPlans() {
                       <TextField label="Fee (PKR)" type="number" value={it.cost} onChange={(e) => updateItem(idx, 'cost', e.target.value)} sx={{ width: 130 }} size="small" inputProps={{ min: 0 }} />
                     </>
                   )}
-                  <IconButton size="small" onClick={() => removeItem(idx)} disabled={form.items.length === 1} sx={{ color: colors.error }}>
+                  <IconButton size="small" onClick={() => removeItem(idx)} disabled={form.items.length === 1 || locked} sx={{ color: colors.error }}>
                     <DeleteIcon sx={{ fontSize: 19 }} />
                   </IconButton>
                 </Stack>
-              ))}
+                );
+              })}
             </Stack>
 
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 2 }}>
@@ -655,8 +735,8 @@ export default function TreatmentPlans() {
             </Box>
           </DialogContent>
           <DialogActions sx={{ p: 2, borderTop: `1px solid ${colors.border}` }}>
-            <Button onClick={() => { setOpenDialog(false); setFormError(''); }} color="inherit" sx={{ fontWeight: 600 }}>Cancel</Button>
-            <Button type="submit" variant="contained" sx={{ fontWeight: 700 }}>Create Plan</Button>
+            <Button onClick={closeDialog} color="inherit" sx={{ fontWeight: 600 }}>Cancel</Button>
+            <Button type="submit" variant="contained" sx={{ fontWeight: 700 }}>{editingPlan ? 'Save Changes' : 'Create Plan'}</Button>
           </DialogActions>
         </form>
       </Dialog>
