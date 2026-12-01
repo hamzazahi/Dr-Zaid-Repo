@@ -218,10 +218,13 @@ export default function Header({ onMenuClick }) {
   const [notifAnchor, setNotifAnchor] = useState(null);
   const [profileAnchor, setProfileAnchor] = useState(null);
 
-  // Keep the browser tab title in sync with the current page.
+  // The tab title stays the clinic's name and does not change as pages are
+  // opened. Rewriting it on every navigation made the tab flicker on each
+  // click, which reads as the browser doing something it is not. The page's
+  // own name is already in the header below and in the sidebar.
   useEffect(() => {
-    document.title = `${getTitle(location.pathname)} · DentSuite`;
-  }, [location.pathname]);
+    document.title = 'Dr. Zaid Dental Care';
+  }, []);
 
   const overdue = invoices.filter((inv) => inv.balanceDue > 0 && new Date(inv.dueDate) < new Date());
   const initials = user?.initials || (user?.name ? user.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'DR');

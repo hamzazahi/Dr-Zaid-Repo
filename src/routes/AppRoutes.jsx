@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Box, Grid, Skeleton } from '@mui/material';
 import { usePermissions } from '../hooks/usePermissions';
@@ -12,38 +12,96 @@ function RequireAccess({ path, children }) {
   return children;
 }
 
-// Route-level code splitting: each page becomes its own chunk and is only
-// fetched when its route is visited, keeping the initial bundle small.
-const Dashboard = lazy(() => import('../pages/Dashboard'));
-const Patients = lazy(() => import('../pages/Patients'));
-const PatientProfile = lazy(() => import('../pages/PatientProfile'));
-const Appointments = lazy(() => import('../pages/Appointments'));
-const Treatments = lazy(() => import('../pages/Treatments'));
-const TreatmentPlans = lazy(() => import('../pages/TreatmentPlans'));
-const Recalls = lazy(() => import('../pages/Recalls'));
-const OnlineBooking = lazy(() => import('../pages/OnlineBooking'));
-const Billing = lazy(() => import('../pages/Billing'));
-const Payments = lazy(() => import('../pages/Payments'));
-const Expenses = lazy(() => import('../pages/Expenses'));
-const Insurance = lazy(() => import('../pages/Insurance'));
-const Memberships = lazy(() => import('../pages/Memberships'));
-const Reports = lazy(() => import('../pages/Reports'));
-const Prescriptions = lazy(() => import('../pages/Prescriptions'));
-const Inventory = lazy(() => import('../pages/Inventory'));
-const LabWork = lazy(() => import('../pages/LabWork'));
-const Documents = lazy(() => import('../pages/Documents'));
-const Forms = lazy(() => import('../pages/Forms'));
-const PerioChart = lazy(() => import('../pages/PerioChart'));
-const Settings = lazy(() => import('../pages/Settings'));
-const Staff = lazy(() => import('../pages/Staff'));
-const AuditLog = lazy(() => import('../pages/AuditLog'));
-const Locations = lazy(() => import('../pages/Locations'));
-const Marketing = lazy(() => import('../pages/Marketing'));
-const Assistant = lazy(() => import('../pages/Assistant'));
-const Imaging = lazy(() => import('../pages/Imaging'));
-const Orthodontics = lazy(() => import('../pages/Orthodontics'));
-const PatientRecords = lazy(() => import('../pages/PatientRecords'));
-const Referrals = lazy(() => import('../pages/Referrals'));
+// Route-level code splitting: each page is its own chunk, so the first load
+// stays small. The importers are kept in one map so they can also be PREFETCHED
+// - see warmRoutes below. Without that, every click on a sidebar link swapped
+// the page for a loading skeleton while its chunk downloaded, which read as the
+// whole screen flashing on each navigation.
+const load = {
+  Dashboard: () => import('../pages/Dashboard'),
+  Patients: () => import('../pages/Patients'),
+  PatientProfile: () => import('../pages/PatientProfile'),
+  Appointments: () => import('../pages/Appointments'),
+  Treatments: () => import('../pages/Treatments'),
+  TreatmentPlans: () => import('../pages/TreatmentPlans'),
+  Recalls: () => import('../pages/Recalls'),
+  OnlineBooking: () => import('../pages/OnlineBooking'),
+  Billing: () => import('../pages/Billing'),
+  Payments: () => import('../pages/Payments'),
+  Expenses: () => import('../pages/Expenses'),
+  Insurance: () => import('../pages/Insurance'),
+  Memberships: () => import('../pages/Memberships'),
+  Reports: () => import('../pages/Reports'),
+  Prescriptions: () => import('../pages/Prescriptions'),
+  Inventory: () => import('../pages/Inventory'),
+  LabWork: () => import('../pages/LabWork'),
+  Documents: () => import('../pages/Documents'),
+  Forms: () => import('../pages/Forms'),
+  PerioChart: () => import('../pages/PerioChart'),
+  Settings: () => import('../pages/Settings'),
+  Staff: () => import('../pages/Staff'),
+  AuditLog: () => import('../pages/AuditLog'),
+  Locations: () => import('../pages/Locations'),
+  Marketing: () => import('../pages/Marketing'),
+  Assistant: () => import('../pages/Assistant'),
+  Imaging: () => import('../pages/Imaging'),
+  Orthodontics: () => import('../pages/Orthodontics'),
+  PatientRecords: () => import('../pages/PatientRecords'),
+  Referrals: () => import('../pages/Referrals'),
+};
+
+const Dashboard = lazy(load.Dashboard);
+const Patients = lazy(load.Patients);
+const PatientProfile = lazy(load.PatientProfile);
+const Appointments = lazy(load.Appointments);
+const Treatments = lazy(load.Treatments);
+const TreatmentPlans = lazy(load.TreatmentPlans);
+const Recalls = lazy(load.Recalls);
+const OnlineBooking = lazy(load.OnlineBooking);
+const Billing = lazy(load.Billing);
+const Payments = lazy(load.Payments);
+const Expenses = lazy(load.Expenses);
+const Insurance = lazy(load.Insurance);
+const Memberships = lazy(load.Memberships);
+const Reports = lazy(load.Reports);
+const Prescriptions = lazy(load.Prescriptions);
+const Inventory = lazy(load.Inventory);
+const LabWork = lazy(load.LabWork);
+const Documents = lazy(load.Documents);
+const Forms = lazy(load.Forms);
+const PerioChart = lazy(load.PerioChart);
+const Settings = lazy(load.Settings);
+const Staff = lazy(load.Staff);
+const AuditLog = lazy(load.AuditLog);
+const Locations = lazy(load.Locations);
+const Marketing = lazy(load.Marketing);
+const Assistant = lazy(load.Assistant);
+const Imaging = lazy(load.Imaging);
+const Orthodontics = lazy(load.Orthodontics);
+const PatientRecords = lazy(load.PatientRecords);
+const Referrals = lazy(load.Referrals);
+
+// Fetch every page chunk once the app is idle, so a click lands on a page that
+// is already in memory and the skeleton never appears. Runs after the first
+// paint and in the background, so it costs the initial load nothing.
+let warmed = false;
+const warmRoutes = () => {
+  if (warmed) return;
+  warmed = true;
+  const queue = Object.values(load);
+  const next = () => {
+    const fn = queue.shift();
+    if (!fn) return;
+    // Failures are harmless: the route still loads on demand when visited.
+    Promise.resolve().then(fn).catch(() => {}).finally(() => {
+      if (queue.length) schedule(next);
+    });
+  };
+  const schedule = (cb) => (window.requestIdleCallback
+    ? window.requestIdleCallback(cb, { timeout: 2000 })
+    : setTimeout(cb, 120));
+  schedule(next);
+};
 
 // Page-shaped skeleton: mirrors the standard module layout (title, stat cards,
 // content card) so lazy-loaded routes feel instant instead of flashing a spinner.
@@ -67,6 +125,9 @@ function RouteFallback() {
 }
 
 export default function AppRoutes() {
+  // Warm the page chunks once, in the background, so navigation is instant.
+  useEffect(() => { warmRoutes(); }, []);
+
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
