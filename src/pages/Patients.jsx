@@ -36,6 +36,8 @@ import { BLOOD_GROUPS, PATIENT_STATUSES } from '../utils/constants';
 import StatusBadge from '../components/common/StatusBadge';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import { colors } from '../theme/theme';
+import TablePager from '../components/common/TablePager';
+import { usePagedRows } from '../hooks/usePagedRows';
 import { Search as SearchIcon, Add as AddIcon, FilterList as FilterListIcon, Person as PersonIcon, DeleteOutline as DeleteIcon } from '@mui/icons-material';
 
 const EMPTY_FORM = {
@@ -127,6 +129,10 @@ const Patients = () => {
     [patients, searchQuery, statusFilter]
   );
 
+  // A clinic's full patient list is hundreds of rows. Paging keeps the page
+  // responsive; the search and status filter still run over everyone.
+  const patientPager = usePagedRows(filteredPatients, 25);
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
@@ -205,7 +211,7 @@ const Patients = () => {
                 </TableCell>
               </TableRow>
             ) : (
-              filteredPatients.map((patient) => (
+              patientPager.paged.map((patient) => (
                 <TableRow key={patient.id} hover>
                   <TableCell sx={{ fontFamily: 'monospace', fontSize: '0.8rem', color: colors.textSecondary }}>
                     {patientRef(patient.id)}
@@ -267,6 +273,7 @@ const Patients = () => {
             )}
           </TableBody>
         </Table>
+        <TablePager pager={patientPager} label="Patients per page" />
       </TableContainer>
 
       <Dialog open={openModal} onClose={handleClose} maxWidth="md" fullWidth>

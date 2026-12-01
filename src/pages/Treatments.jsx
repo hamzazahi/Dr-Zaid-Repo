@@ -30,6 +30,8 @@ import { useNotification } from '../hooks/useNotification';
 import { formatCurrency, formatDate } from '../utils/helpers';
 import { TREATMENT_COSTS, TREATMENT_TYPES, TOOTH_NUMBERS } from '../utils/constants';
 import { colors } from '../theme/theme';
+import TablePager from '../components/common/TablePager';
+import { usePagedRows } from '../hooks/usePagedRows';
 
 const EMPTY_FORM = { patientId: '', dentistId: '', type: 'Filling', teeth: [], cost: TREATMENT_COSTS.Filling, notes: '' };
 
@@ -132,6 +134,10 @@ export default function Treatments() {
       'success',
     );
   };
+
+  // The full procedure history runs to hundreds of rows; show a page at a time
+  // so opening Treatments does not have to lay out all of them first.
+  const treatmentPager = usePagedRows(treatments, 25);
 
   const totalRevenue = useMemo(() => treatments.reduce((sum, t) => sum + t.cost, 0), [treatments]);
   const uniqueProcs = useMemo(() => { const m = {}; treatments.forEach((t) => { m[t.type] = 1; }); return Object.keys(m).length; }, [treatments]);
@@ -328,7 +334,7 @@ export default function Treatments() {
                   </TableCell>
                 </TableRow>
               ) : (
-                treatments.map((t) => (
+                treatmentPager.paged.map((t) => (
                   <TableRow key={t.id}>
                     <TableCell>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
@@ -350,6 +356,7 @@ export default function Treatments() {
             </TableBody>
           </Table>
         </Box>
+        <TablePager pager={treatmentPager} label="Procedures per page" />
       </Card>
     </Box>
   );

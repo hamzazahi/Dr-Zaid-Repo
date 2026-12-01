@@ -34,6 +34,8 @@ import { PATIENT_STATUSES } from '../utils/constants';
 import { writeStatement, statementFileName } from '../utils/statementPdf';
 import { drawLetterhead, drawFooters, loadClinicLogo, BRAND_NAVY } from '../utils/pdfBrand';
 import StatusBadge from '../components/common/StatusBadge';
+import TablePager from '../components/common/TablePager';
+import { usePagedRows } from '../hooks/usePagedRows';
 import { colors } from '../theme/theme';
 
 // jsPDF's built-in fonts have no rupee glyph, so money in a PDF is written
@@ -91,6 +93,10 @@ export default function PatientRecords() {
         .some((v) => (v || '').toLowerCase().includes(q));
     });
   }, [records, query, statusFilter, owingOnly]);
+
+  // Paged so the page opens immediately; every export still covers the whole
+  // filtered list, not just the page on screen.
+  const pager = usePagedRows(visible, 25);
 
   const totals = useMemo(() => ({
     patients: visible.length,
@@ -492,7 +498,7 @@ export default function PatientRecords() {
                     </Typography>
                   </TableCell>
                 </TableRow>
-              ) : visible.map((r) => (
+              ) : pager.paged.map((r) => (
                 <TableRow key={r.patient.id} hover>
                   <TableCell>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
@@ -560,6 +566,7 @@ export default function PatientRecords() {
             </TableBody>
           </Table>
         </Box>
+        <TablePager pager={pager} label="Patients per page" />
         {visible.length > 0 && (
           <Box sx={{ px: 2.5, py: 1.5, borderTop: `1px solid ${colors.border}`, bgcolor: colors.surfaceAlt, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             <Chip label="Statement" size="small" sx={{ height: 20, fontSize: '0.65rem', fontWeight: 700 }} />

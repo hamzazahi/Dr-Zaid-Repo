@@ -34,6 +34,8 @@ import { summariseInvoices, recalcInvoice, invoiceStatusLabel } from '../utils/b
 import { buildSchedule, summariseSchedule, dueInMonth, INSTALLMENT_STATE } from '../utils/paymentPlan';
 import { PAYMENT_METHODS, PLAN_CATEGORIES, PLAN_CATEGORY_COLORS } from '../utils/constants';
 import StatusBadge from '../components/common/StatusBadge';
+import TablePager from '../components/common/TablePager';
+import { usePagedRows } from '../hooks/usePagedRows';
 import { colors } from '../theme/theme';
 import { drawLetterhead, drawFooters, loadClinicLogo, BRAND_NAVY } from '../utils/pdfBrand';
 import { Payment as PaymentIcon, ReceiptLong as ReceiptLongIcon, TrendingUp as TrendingUpIcon, HourglassEmpty as HourglassEmptyIcon, Print as PrintIcon, Block as BlockIcon, Edit as EditIcon, EventRepeat as PlanIcon, ExpandMore as ExpandMoreIcon, ExpandLess as ExpandLessIcon } from '@mui/icons-material';
@@ -265,6 +267,10 @@ export default function Billing() {
 
   const stats = useMemo(() => summariseInvoices(invoices), [invoices]);
 
+  // Invoices are paged: a clinic's full history is hundreds of rows, and
+  // rendering all of them is what made opening this page slow.
+  const invoicePager = usePagedRows(invoices, 25);
+
   // Inline "collect payment" dialog state - lets you mark a payment as
   // partial or full right from the invoice list; status updates instantly.
   const [payInvoice, setPayInvoice] = useState(null);
@@ -421,7 +427,7 @@ export default function Billing() {
                 </TableCell>
               </TableRow>
             ) : (
-              invoices.map((inv) => {
+              invoicePager.paged.map((inv) => {
                 const isOverdue = inv.balanceDue > 0 && new Date(inv.dueDate) < new Date();
                 return (
                   <TableRow key={inv.id} hover>
@@ -543,6 +549,7 @@ export default function Billing() {
             )}
           </TableBody>
         </Table>
+        <TablePager pager={invoicePager} label="Invoices per page" />
       </TableContainer>
 
       {/* Installment payment plans */}
