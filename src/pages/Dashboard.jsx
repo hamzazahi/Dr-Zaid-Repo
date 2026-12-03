@@ -335,7 +335,7 @@ export default function Dashboard() {
       sub: `${overdueInvoices.length} overdue invoices`,
       accentColor: '#D97706', icon: <PendingIcon fontSize="inherit"/>,
       spark: spark(metrics.totalPendingPayments || 50000, 0.18, 6), trend: 3, trendUp: false,
-      onClick: () => navigate('/billing'),
+      onClick: () => navigate('/overdue'),
     },
   ];
 
@@ -405,7 +405,7 @@ export default function Dashboard() {
             color={overdueInvoices.length > 0 ? '#DC2626' : '#059669'}
             bg={overdueInvoices.length > 0 ? '#FFF5F5' : '#F0FDF4'}
             cta={overdueInvoices.length > 0 ? 'Review' : null}
-            onClick={() => navigate('/billing')}
+            onClick={() => navigate('/overdue')}
           />
           <FocusCard
             icon={<CalIcon fontSize="inherit"/>}
