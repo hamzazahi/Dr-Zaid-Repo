@@ -17,6 +17,7 @@ export const CORE_PATHS = new Set([
   '/perio',            // Perio Chart
   '/documents',        // Documents
   '/billing',          // Billing
+  '/overdue',          // Overdue Payments (who to chase)
   '/reports',          // Reports
   '/staff',            // Staff
 ]);

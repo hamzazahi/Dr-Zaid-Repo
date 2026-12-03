@@ -47,6 +47,7 @@ const load = {
   Imaging: () => import('../pages/Imaging'),
   Orthodontics: () => import('../pages/Orthodontics'),
   PatientRecords: () => import('../pages/PatientRecords'),
+  OverduePayments: () => import('../pages/OverduePayments'),
   Referrals: () => import('../pages/Referrals'),
 };
 
@@ -79,6 +80,7 @@ const Assistant = lazy(load.Assistant);
 const Imaging = lazy(load.Imaging);
 const Orthodontics = lazy(load.Orthodontics);
 const PatientRecords = lazy(load.PatientRecords);
+const OverduePayments = lazy(load.OverduePayments);
 const Referrals = lazy(load.Referrals);
 
 // Fetch every page chunk once the app is idle, so a click lands on a page that
@@ -142,6 +144,7 @@ export default function AppRoutes() {
         <Route path="/online-booking" element={<OnlineBooking />} />
         <Route path="/billing" element={<Billing />} />
         <Route path="/payments" element={<Payments />} />
+        <Route path="/overdue" element={<OverduePayments />} />
         <Route path="/expenses" element={<RequireAccess path="/expenses"><Expenses /></RequireAccess>} />
         <Route path="/insurance" element={<Insurance />} />
         <Route path="/memberships" element={<Memberships />} />

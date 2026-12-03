@@ -14,6 +14,7 @@ export const ACCESS = {
   '/online-booking':  { doctor: 'full', receptionist: 'full' },
   '/billing':         { doctor: 'full', receptionist: 'full' },
   '/payments':        { doctor: 'full', receptionist: 'full' },
+  '/overdue':         { doctor: 'full', receptionist: 'full' },
   '/memberships':     { doctor: 'full', receptionist: 'full' },
   '/documents':       { doctor: 'full', receptionist: 'full' },
   '/forms':           { doctor: 'full', receptionist: 'full' },
