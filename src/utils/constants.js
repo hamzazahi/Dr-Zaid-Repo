@@ -193,3 +193,62 @@ export const PAYMENT_METHODS = ['Cash', 'Credit Card', 'Bank Transfer', 'JazzCas
 export const RECALL_CHANNELS = ['Email'];
 
 export const TOOTH_NUMBERS = Array.from({ length: 32 }, (_, i) => String(i + 1));
+
+// ── Expenses ────────────────────────────────────────────────────────────────
+// The clinic spends money in four distinct shapes, and each one needs its own
+// detail. The ledger stays one table; `kind` says which shape a row is, and
+// drives which fields the form asks for (migration 0015).
+export const EXPENSE_KINDS = [
+  {
+    key: 'Daily',
+    label: 'Daily Expense',
+    blurb: 'Small running costs - chai, khana, fuel. Pick an item or add your own.',
+    pickLabel: 'Item',
+    category: 'Other',
+    color: '#D97706',
+  },
+  {
+    key: 'Payroll',
+    label: 'Assistant Payroll',
+    blurb: 'Salary paid to an assistant, by name.',
+    pickLabel: 'Assistant',
+    category: 'Salaries',
+    color: '#2563EB',
+  },
+  {
+    key: 'Vendor',
+    label: 'Vendor Payment',
+    blurb: 'Dental labs and medical suppliers. Picking from the list keeps each lab’s spend together.',
+    pickLabel: 'Lab / Vendor',
+    category: 'Lab Fees',
+    color: '#0369A1',
+  },
+  {
+    key: 'Supplies',
+    label: 'Dental Supplies',
+    blurb: 'Supplies bought against a supplier’s bill - record the bill number and its date.',
+    pickLabel: 'Supplier',
+    category: 'Supplies',
+    color: '#0D9488',
+    bill: true,
+  },
+];
+
+export const EXPENSE_KIND_BY_KEY = Object.fromEntries(EXPENSE_KINDS.map((k) => [k.key, k]));
+
+// Demo-mode starting lists. The live database gets the same names from the
+// seed block at the end of migration 0015; both are a starting point the
+// clinic edits, not a fixed set.
+export const DEFAULT_EXPENSE_OPTIONS = [
+  { id: 'eopt-chai', kind: 'Daily', name: 'Chai' },
+  { id: 'eopt-khana', kind: 'Daily', name: 'Khana' },
+  { id: 'eopt-fuel', kind: 'Daily', name: 'Travel / Fuel' },
+  { id: 'eopt-clean', kind: 'Daily', name: 'Cleaning' },
+  { id: 'eopt-stat', kind: 'Daily', name: 'Stationery' },
+  { id: 'eopt-lab-dental', kind: 'Vendor', name: 'Dental Lab' },
+  { id: 'eopt-lab-hamid', kind: 'Vendor', name: 'Hamid Lab' },
+  { id: 'eopt-lab-art', kind: 'Vendor', name: 'Art & Difl Metal' },
+  { id: 'eopt-lab-shafqat', kind: 'Vendor', name: 'Shafqat Lab' },
+  { id: 'eopt-lab-cds', kind: 'Vendor', name: 'CDS' },
+  { id: 'eopt-sup-dental', kind: 'Supplies', name: 'Dental Supplies' },
+];

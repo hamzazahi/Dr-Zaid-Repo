@@ -25,6 +25,7 @@ import {
   mockReferrals,
   mockConversations
 } from '../utils/mockData';
+import { DEFAULT_EXPENSE_OPTIONS } from '../utils/constants';
 import { recalcInvoice, computeInvoiceStatus } from '../utils/billing';
 import { useAuth } from '../hooks/useAuth';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -126,6 +127,10 @@ export const ClinicProvider = ({ children }) => {
   // Clinic expenses (spending side of the ledger; persisted).
   const [expenses, setExpenses] = useState(() => (isSupabaseConfigured ? [] : stored.expenses || mockExpenses));
 
+  // The clinic's own names for its daily costs, assistants and labs (0015).
+  // These are data, not a fixed list in code, so the doctor can add their own.
+  const [expenseOptions, setExpenseOptions] = useState(() => (isSupabaseConfigured ? [] : stored.expenseOptions || DEFAULT_EXPENSE_OPTIONS));
+
   // Insurance claims (Draft → Submitted → In Review → Approved/Denied → Paid; persisted).
   const [claims, setClaims] = useState(() => (isSupabaseConfigured ? [] : stored.claims || mockClaims));
 
@@ -177,6 +182,7 @@ export const ClinicProvider = ({ children }) => {
       recalls: async () => setRecalls(await es.recalls.list()),
       documents: async () => setDocuments(await es.documents.list()),
       expenses: async () => setExpenses(await es.expenses.list()),
+      expenseOptions: async () => setExpenseOptions(await es.expenseOptions.list()),
       claims: async () => setClaims(await es.claims.list()),
       bookings: async () => setBookingRequests(await es.bookings.list()),
       membershipPlans: async () => setMembershipPlans(await es.memberships.listPlans()),
@@ -207,7 +213,7 @@ export const ClinicProvider = ({ children }) => {
       prescriptions: 'prescriptions', treatment_plans: 'treatmentPlans', plan_items: 'treatmentPlans',
       payment_schedules: 'paymentSchedules', schedule_installments: 'paymentSchedules',
       lab_cases: 'labCases', recalls: 'recalls', documents: 'documents',
-      expenses: 'expenses', claims: 'claims', booking_requests: 'bookings',
+      expenses: 'expenses', expense_options: 'expenseOptions', claims: 'claims', booking_requests: 'bookings',
       membership_plans: 'membershipPlans', memberships: 'memberships',
       form_submissions: 'forms', campaigns: 'campaigns', referrals: 'referrals',
       imaging_records: 'imaging', locations: 'locations',
@@ -243,6 +249,7 @@ export const ClinicProvider = ({ children }) => {
           recalls,
           documents,
           expenses,
+          expenseOptions,
           claims,
           bookingRequests,
           membershipPlans,
@@ -261,7 +268,7 @@ export const ClinicProvider = ({ children }) => {
       // Storage full or unavailable (e.g. private mode). The app keeps working
       // from in-memory state; we just can't persist this change.
     }
-  }, [patients, appointments, treatments, invoices, payments, toothRecords, toothHistory, prescriptions, treatmentPlans, paymentSchedules, staff, labCases, recalls, documents, expenses, claims, bookingRequests, membershipPlans, memberships, formSubmissions, perioCharts, auditLog, locations, campaigns, imagingRecords, referrals, conversations]);
+  }, [patients, appointments, treatments, invoices, payments, toothRecords, toothHistory, prescriptions, treatmentPlans, paymentSchedules, staff, labCases, recalls, documents, expenses, expenseOptions, claims, bookingRequests, membershipPlans, memberships, formSubmissions, perioCharts, auditLog, locations, campaigns, imagingRecords, referrals, conversations]);
 
   // Append an audit entry - locally for instant UI, and to the append-only
   // audit_log table in live mode (server timestamps, no update/delete policy).
@@ -1294,6 +1301,9 @@ export const ClinicProvider = ({ children }) => {
       amount: Number(data.amount) || 0,
       method: data.method || 'Cash',
       status: data.status || 'Paid',
+      kind: data.kind || 'General',
+      billNo: data.billNo?.trim() || '',
+      billDate: data.billDate || '',
     };
     setExpenses((prev) => [newExpense, ...prev]);
     return newExpense;
@@ -1310,6 +1320,34 @@ export const ClinicProvider = ({ children }) => {
     setExpenses((prev) => prev.filter((e) => e.id !== id));
     if (live) {
       es.expenses.remove(id).catch((e) => { console.error('[live] deleteExpense:', e.message); reloadLive('expenses'); });
+    }
+  }, [live, reloadLive]);
+
+  // Adding a name the clinic uses - a new lab, a new assistant, "Chai". The
+  // name is unique per list, so adding one that is already there is a no-op
+  // rather than a duplicate the doctor then has to clean up.
+  const addExpenseOption = useCallback((kind, rawName) => {
+    const name = (rawName || '').trim();
+    if (!name) return null;
+    let existing = null;
+    setExpenseOptions((prev) => {
+      existing = prev.find((o) => o.kind === kind && o.name.toLowerCase() === name.toLowerCase());
+      return existing ? prev : [...prev, { id: uid('eopt'), kind, name }];
+    });
+    if (existing) return existing;
+    if (live) {
+      es.expenseOptions.create({ kind, name })
+        .then(() => reloadLive('expenseOptions'))
+        .catch((e) => { console.error('[live] addExpenseOption:', e.message); reloadLive('expenseOptions'); });
+    }
+    return { kind, name };
+  }, [live, reloadLive]);
+
+  const deleteExpenseOption = useCallback((id) => {
+    setExpenseOptions((prev) => prev.filter((o) => o.id !== id));
+    if (live) {
+      es.expenseOptions.remove(id)
+        .catch((e) => { console.error('[live] deleteExpenseOption:', e.message); reloadLive('expenseOptions'); });
     }
   }, [live, reloadLive]);
 
@@ -1938,6 +1976,9 @@ export const ClinicProvider = ({ children }) => {
       addDocument,
       deleteDocument,
       expenses,
+      expenseOptions,
+      addExpenseOption,
+      deleteExpenseOption,
       addExpense,
       updateExpenseStatus,
       deleteExpense,
@@ -2010,6 +2051,7 @@ export const ClinicProvider = ({ children }) => {
       labCases, addLabCase, updateLabCaseStatus, updateLabCase, recalls, addRecall,
       sendRecallReminder, updateRecallStatus, documents, addDocument, deleteDocument,
       expenses, addExpense, updateExpenseStatus, deleteExpense,
+      expenseOptions, addExpenseOption, deleteExpenseOption,
       claims, addClaim, updateClaimStatus, deleteClaim,
       bookingRequests, addBookingRequest, confirmBookingRequest, declineBookingRequest,
       membershipPlans, memberships, addMembershipPlan, enrollMembership,

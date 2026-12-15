@@ -239,6 +239,8 @@ const documents = {
 const expenseFrom = (r) => ({
   id: r.id, date: r.date, category: r.category, vendor: r.vendor ?? '', description: r.description ?? '',
   amount: Number(r.amount) || 0, method: r.method ?? 'Cash', status: r.status,
+  // 0015: what shape of spending this is, and the supplier's own bill reference.
+  kind: r.kind ?? 'General', billNo: r.bill_no ?? '', billDate: r.bill_date ?? '',
 });
 const expenses = {
   list: async () => (await q(supabase.from('expenses').select('*').order('date', { ascending: false }))).map(expenseFrom),
@@ -246,9 +248,21 @@ const expenses = {
     date: d.date || undefined, category: d.category ?? 'Other', vendor: d.vendor?.trim() || null,
     description: d.description?.trim() || null, amount: Number(d.amount) || 0,
     method: d.method ?? 'Cash', status: d.status ?? 'Paid',
+    kind: d.kind ?? 'General', bill_no: d.billNo?.trim() || null, bill_date: d.billDate || null,
   }).select().single())),
   update: (id, patch) => q(supabase.from('expenses').update(patch).eq('id', id)),
   remove: (id) => q(supabase.from('expenses').delete().eq('id', id)),
+};
+
+// ── Expense pick-lists ───────────────────────────────────────────────────────
+// The clinic's own names for its daily costs, its assistants and its labs.
+// Adding one is a row here, not a code change (0015).
+const optionFrom = (r) => ({ id: r.id, kind: r.kind, name: r.name });
+const expenseOptions = {
+  list: async () => (await q(supabase.from('expense_options').select('*').order('name'))).map(optionFrom),
+  create: async (d) => optionFrom(await q(supabase.from('expense_options')
+    .insert({ kind: d.kind, name: d.name.trim() }).select().single())),
+  remove: (id) => q(supabase.from('expense_options').delete().eq('id', id)),
 };
 
 // ── Claims ───────────────────────────────────────────────────────────────────
@@ -483,7 +497,7 @@ const audit = {
 };
 
 export const entityServices = {
-  prescriptions, treatmentPlans, paymentSchedules, labCases, recalls, documents, expenses, claims,
+  prescriptions, treatmentPlans, paymentSchedules, labCases, recalls, documents, expenses, expenseOptions, claims,
   bookings, memberships, forms, campaigns, referrals, imaging, locations,
   conversations, charting, audit, inventory,
 };

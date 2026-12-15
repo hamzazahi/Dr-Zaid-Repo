@@ -18,6 +18,7 @@ export const CORE_PATHS = new Set([
   '/documents',        // Documents
   '/billing',          // Billing
   '/overdue',          // Overdue Payments (who to chase)
+  '/expenses',         // Expenses (daily costs, payroll, labs, supplies)
   '/reports',          // Reports
   '/staff',            // Staff
 ]);
